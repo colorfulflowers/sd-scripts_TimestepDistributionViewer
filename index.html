@@ -235,7 +235,7 @@ summary{cursor:pointer;font-size:13px;font-weight:500}
       thSub:'サブセット', thRatio:'比率', thEff:'実効の偏り', thMean:'単独の平均', thClean:'単独のきれい側 0〜200', thTs:'タイムステップ', thAll:'全体', thRef:'基準',
       subsetsH:'サブセット', addSub:'サブセットを追加',
       subNote:'混合の重みは <b>画像数 × リピート回数</b> の比率です。画像数は TOML に書かれていないため、初期値の100枚は仮の値です。実際の枚数に直してください。',
-      cName:'名前', cOffset:'offset（−1〜+1）', cRep:'リピート回数', cImg:'画像数', cShare:'比率（画像×リピート）', del:'削除',
+      cName:'名前', cOffset:'offset（−2〜+2）', cRep:'リピート回数', cImg:'画像数', cShare:'比率（画像×リピート）', del:'削除',
       aSub:'サブセット', aName:'の名前', aOff:'の offset', aOffS:'の offset スライダー', aRep:'のリピート回数', aImg:'の画像数', aDel:'を削除',
       tomlSum:'TOML を貼り付けて読み込む',
       tomlLabel:'num_repeats と <code>timestep_sampling = { offset = … }</code> を読み取ります。画像数は読み取れません。',
@@ -276,7 +276,7 @@ summary{cursor:pointer;font-size:13px;font-weight:500}
       thSub:'Subset', thRatio:'Share', thEff:'Effective bias', thMean:'Own mean', thClean:'Own clean side 0\u2013200', thTs:'Timestep', thAll:'Combined', thRef:'Reference',
       subsetsH:'Subsets', addSub:'Add subset',
       subNote:'The mixing weight is the share of <b>images \u00d7 repeats</b>. Image counts are not in the TOML, so the initial 100 is a placeholder. Replace it with your real counts.',
-      cName:'Name', cOffset:'offset (\u22121 to +1)', cRep:'Repeats', cImg:'Images', cShare:'Share (images \u00d7 repeats)', del:'Remove',
+      cName:'Name', cOffset:'offset (\u22122 to +2)', cRep:'Repeats', cImg:'Images', cShare:'Share (images \u00d7 repeats)', del:'Remove',
       aSub:'Subset ', aName:' name', aOff:' offset', aOffS:' offset slider', aRep:' repeats', aImg:' image count', aDel:' remove',
       tomlSum:'Paste TOML to import',
       tomlLabel:'Reads num_repeats and <code>timestep_sampling = { offset = \u2026 }</code>. Image counts cannot be read.',
@@ -497,8 +497,8 @@ summary{cursor:pointer;font-size:13px;font-weight:500}
       row.innerHTML=
         '<span class="dot" style="background:'+COLORS[k]+'"></span>'+
         '<div class="cell"><span>'+tr('cName')+'</span><input type="text" id="sub-'+k+'-name" value="'+esc(s.name)+'" aria-label="'+esc(a+tr('aName'))+'"></div>'+
-        '<div class="cell"><span>'+tr('cOffset')+'</span><div class="off"><input type="number" id="sub-'+k+'-offn" min="-1" max="1" step="0.05" value="'+fmt(s.offset)+'" aria-label="'+esc(a+tr('aOff'))+'">'+
-          '<input type="range" id="sub-'+k+'-off" min="-1" max="1" step="0.05" value="'+s.offset+'" aria-label="'+esc(a+tr('aOffS'))+'"></div></div>'+
+        '<div class="cell"><span>'+tr('cOffset')+'</span><div class="off"><input type="number" id="sub-'+k+'-offn" min="-2" max="2" step="0.05" value="'+fmt(s.offset)+'" aria-label="'+esc(a+tr('aOff'))+'">'+
+          '<input type="range" id="sub-'+k+'-off" min="-2" max="2" step="0.05" value="'+s.offset+'" aria-label="'+esc(a+tr('aOffS'))+'"></div></div>'+
         '<div class="cell"><span>'+tr('cRep')+'</span><input type="number" id="sub-'+k+'-rep" min="0" step="1" value="'+s.repeats+'" aria-label="'+esc(a+tr('aRep'))+'"></div>'+
         '<div class="cell"><span>'+tr('cImg')+'</span><input type="number" id="sub-'+k+'-img" min="0" step="1" value="'+s.images+'" aria-label="'+esc(a+tr('aImg'))+'"></div>'+
         '<div class="cell"><span>'+tr('cShare')+'</span><div class="share" id="sub-'+k+'-share"></div></div>'+
@@ -507,7 +507,7 @@ summary{cursor:pointer;font-size:13px;font-weight:500}
       function num(id,def){ var v=parseFloat($(id).value); return isNaN(v)?def:v; }
       $('sub-'+k+'-name').addEventListener('input',function(e){ s.name=e.target.value; update(); });
       $('sub-'+k+'-off').addEventListener('input',function(e){ s.offset=parseFloat(e.target.value); $('sub-'+k+'-offn').value=fmt(s.offset); update(); });
-      $('sub-'+k+'-offn').addEventListener('change',function(e){ var v=parseFloat(e.target.value); if(isNaN(v)) v=s.offset; s.offset=Math.min(1,Math.max(-1,v)); $('sub-'+k+'-offn').value=fmt(s.offset); $('sub-'+k+'-off').value=s.offset; update(); });
+      $('sub-'+k+'-offn').addEventListener('change',function(e){ var v=parseFloat(e.target.value); if(isNaN(v)) v=s.offset; s.offset=Math.min(2,Math.max(-2,v)); $('sub-'+k+'-offn').value=fmt(s.offset); $('sub-'+k+'-off').value=s.offset; update(); });
       $('sub-'+k+'-rep').addEventListener('input',function(e){ s.repeats=Math.max(0,Math.round(num('sub-'+k+'-rep',s.repeats))); update(); });
       $('sub-'+k+'-img').addEventListener('input',function(e){ s.images=Math.max(0,Math.round(num('sub-'+k+'-img',s.images))); update(); });
       $('sub-'+k+'-del').addEventListener('click',function(){ if(subsets.length>1){ subsets.splice(k,1); renderRows(); update(); } });
