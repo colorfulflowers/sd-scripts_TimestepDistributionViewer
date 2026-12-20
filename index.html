@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timestep Distribution Viewer</title>
+<meta name="description" content="Timestep sampling distribution viewer for sd-scripts (sigmoid_scale, discrete_flow_shift, offset, multiple subsets).">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: global controls left, chart right, subsets below. Mix = blue, per-subset parts = fixed-order colors, reference = gray dashed */
+:root{
+  --bg:#f3f5f8; --panel:#ffffff; --fg:#14181f; --muted:#5b6472; --grid:#e3e7ee; --axis:#9aa3b2;
+  --series-1:#257de0; --series-fill:rgba(37,125,224,.16); --ref:#5b6472; --line:#d6dbe5; --chip:#eaf1fb; --warn:#8a5a00;
+  --s2:#f47230; --s3:#00b894; --s4:#f2a600; --s5:#ee7fac; --s6:#008a17; --s7:#6a4ce2;
+  --font-body:Inter,system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;
+  --font-head:"Space Grotesk",Inter,system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1216; --panel:#191919; --fg:#eef0f3; --muted:#9c9c9c; --grid:#2a2d33; --axis:#6d7380;
+  --series-1:#338ced; --series-fill:rgba(51,140,237,.22); --ref:#9c9c9c; --line:#30343b; --chip:#1c2a3b; --warn:#e0b25a;
+  --s2:#e76624; --s3:#00a888; --s4:#d28e05; --s5:#e24d8b; --s6:#0aac23; --s7:#9887ef; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1216; --panel:#191919; --fg:#eef0f3; --muted:#9c9c9c; --grid:#2a2d33; --axis:#6d7380;
+  --series-1:#338ced; --series-fill:rgba(51,140,237,.22); --ref:#9c9c9c; --line:#30343b; --chip:#1c2a3b; --warn:#e0b25a;
+  --s2:#e76624; --s3:#00a888; --s4:#d28e05; --s5:#e24d8b; --s6:#0aac23; --s7:#9887ef; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:14px;line-height:1.55;margin:0;
+  padding-block:20px 32px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+h1{font-family:var(--font-head);font-weight:600;font-size:22px;margin:0;letter-spacing:-.01em;text-wrap:balance}
+h2{font-family:var(--font-head);font-weight:600;font-size:16px;margin:0}
+.lead{margin:2px 0 0;color:var(--muted);max-width:70ch}
+.head{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:flex-start;justify-content:space-between}
+.lang{display:flex;gap:0}
+.lang button{border-radius:0;padding:5px 12px}
+.lang button:first-child{border-radius:6px 0 0 6px}
+.lang button:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
+.lang button[aria-pressed="true"]{position:relative}
+.grid{display:grid;grid-template-columns:minmax(250px,300px) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.controls{display:flex;flex-direction:column;gap:16px}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.field[aria-disabled="true"]{opacity:.45}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+label,.lab{font-weight:500;font-size:13px}
+.sub{color:var(--muted);font-size:12px}
+code,.mono{font-family:var(--font-mono);font-size:12px}
+input[type=range]{width:100%;accent-color:var(--series-1);margin:0;height:24px}
+input[type=number],input[type=text],select,textarea{font:inherit;font-variant-numeric:tabular-nums;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+input[type=number]{width:72px;text-align:right}
+select{width:100%;padding:7px 8px}
+textarea{width:100%;min-height:120px;font-family:var(--font-mono);font-size:12px;resize:vertical}
+:focus-visible{outline:2px solid var(--series-1);outline-offset:2px}
+.presets{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;font-size:13px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}
+button:hover{border-color:var(--series-1)}
+button[aria-pressed="true"]{background:var(--chip);border-color:var(--series-1)}
+button:disabled{opacity:.45;cursor:default}
+.top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:8px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;align-items:center}
+.legend i{display:inline-block;width:18px;height:0;border-top:3px solid var(--series-1);vertical-align:middle;margin-right:6px}
+.legend i.ref{border-top:2px dashed var(--ref)}
+.legend i.part{border-top:2px solid currentColor}
+.chartbox{position:relative;min-width:0}
+svg{display:block;width:100%;height:auto;touch-action:pan-y}
+svg text{fill:var(--muted);font-family:var(--font-body);font-size:11px;font-variant-numeric:tabular-nums}
+.tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;
+  box-shadow:0 2px 8px rgba(0,0,0,.15);white-space:nowrap;transform:translate(-50%,-100%);z-index:2;font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px 16px;margin-top:12px}
+.stat .k{color:var(--muted);font-size:12px}
+.stat .v{font-family:var(--font-head);font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}
+.stat .v small{font-family:var(--font-body);font-size:12px;font-weight:400;color:var(--muted)}
+.shape{display:inline-block;background:var(--chip);border-radius:6px;padding:1px 8px;font-family:var(--font-body);font-size:14px}
+.insight{margin:12px 0 0;padding:8px 10px;background:var(--chip);border-radius:6px;font-size:13px}
+.cmd{display:flex;gap:8px;align-items:flex-start;margin-top:12px}
+.cmd pre{flex:1;margin:0;min-width:0;overflow-x:auto;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-family:var(--font-mono);font-size:12px}
+.note{color:var(--warn);font-size:12px;margin:6px 0 0}
+.tablewrap{overflow-x:auto;margin-top:12px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:12px}
+th,td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:500}
+.foot a{color:var(--series-1)}
+.foot{color:var(--muted);font-size:12px;max-width:84ch}
+.subhead{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;margin-bottom:4px}
+.subrow{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-end;border-top:1px solid var(--line);padding:10px 0}
+.subrow .cell{display:flex;flex-direction:column;gap:2px;min-width:0}
+.subrow .cell>span{font-size:11px;color:var(--muted)}
+.subrow .dot{width:12px;height:12px;border-radius:50%;margin-bottom:8px;flex:none;align-self:flex-end}
+.subrow input[type=text]{width:180px;max-width:100%}
+.subrow .off{display:flex;align-items:center;gap:8px}
+.subrow .off input[type=range]{width:120px}
+.subrow .share{font-family:var(--font-head);font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;min-width:62px;text-align:right}
+.subrow .x{padding:4px 9px}
+details{margin-top:8px}
+summary{cursor:pointer;font-size:13px;font-weight:500}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="head">
+    <div>
+      <h1 data-i18n="title"></h1>
+      <p class="lead" data-i18n-html="lead"></p>
+    </div>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" id="lang-ja" data-lang="ja" aria-pressed="false">日本語</button>
+      <button type="button" id="lang-en" data-lang="en" aria-pressed="false">English</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <section class="panel controls" data-i18n-aria="ariaGlobal">
+      <div class="field">
+        <label for="mode">timestep_sampling</label>
+        <select id="mode">
+          <option value="shift" data-i18n="optShift"></option>
+          <option value="sigmoid" data-i18n="optSigmoid"></option>
+          <option value="uniform" data-i18n="optUniform"></option>
+        </select>
+        <span class="sub" data-i18n="modeNote"></span>
+      </div>
+
+      <div class="field" id="f-scale">
+        <div class="row"><label for="scale">sigmoid_scale</label><input type="number" id="scale-n" min="0" max="2" step="0.05" data-i18n-aria="ariaScale"></div>
+        <input type="range" id="scale" min="0" max="2" step="0.05">
+        <span class="sub" data-i18n="scaleNote"></span>
+      </div>
+
+      <div class="field" id="f-shift">
+        <div class="row"><label for="shift">discrete_flow_shift</label><input type="number" id="shift-n" min="1" max="3" step="0.05" data-i18n-aria="ariaShift"></div>
+        <input type="range" id="shift" min="1" max="3" step="0.05">
+        <span class="sub" id="shift-sub"></span>
+      </div>
+
+      <div class="field">
+        <span class="lab" data-i18n="presetsLab"></span>
+        <div class="presets" id="presets">
+          <button type="button" data-p="0.5,1" data-i18n="preMound"></button>
+          <button type="button" data-p="1.2,1" data-i18n="preTrap"></button>
+          <button type="button" data-p="1.8,1" data-i18n="preDip"></button>
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="lab" data-i18n="refLab"></span>
+        <div class="presets">
+          <button type="button" id="refToggle" aria-pressed="true" data-i18n="refShow"></button>
+          <button type="button" id="refSave" data-i18n="refSet"></button>
+        </div>
+        <span class="sub" id="refInfo"></span>
+      </div>
+    </section>
+
+    <section class="panel" data-i18n-aria="ariaDist">
+      <div class="top">
+        <div class="legend" id="legend"></div>
+        <div class="presets">
+          <button type="button" id="partsToggle" aria-pressed="true" data-i18n="parts"></button>
+          <button type="button" id="tblToggle" aria-pressed="true"></button>
+        </div>
+      </div>
+      <div class="chartbox" id="chartbox">
+        <svg id="svg" viewBox="0 0 760 330" role="img"></svg>
+        <div class="tip" id="tip" hidden></div>
+      </div>
+      <div class="tablewrap" id="tablewrap"></div>
+      <p class="insight" id="insight"></p>
+      <div class="stats" id="stats"></div>
+    </section>
+  </div>
+
+  <section class="panel" data-i18n-aria="ariaSubs">
+    <div class="subhead">
+      <h2><span data-i18n="subsetsH"></span> (<code>[[datasets.subsets]]</code>)</h2>
+      <div class="presets">
+        <button type="button" id="addSub" data-i18n="addSub"></button>
+      </div>
+    </div>
+    <div id="subrows"></div>
+    <p class="sub" data-i18n-html="subNote"></p>
+    <div class="tablewrap" id="subtable"></div>
+    <details id="tomlbox">
+      <summary data-i18n="tomlSum"></summary>
+      <div class="field" style="margin-top:8px">
+        <label for="tomlin" class="sub" data-i18n-html="tomlLabel"></label>
+        <textarea id="tomlin" spellcheck="false" placeholder="[[datasets.subsets]]&#10;num_repeats = 4&#10;[datasets.subsets.custom_attributes]&#10;timestep_sampling = { offset = -1.0 }"></textarea>
+        <div class="presets"><button type="button" id="tomlLoad" data-i18n="tomlLoad"></button></div>
+        <span class="sub" id="tomlMsg"></span>
+      </div>
+    </details>
+  </section>
+
+  <section class="panel" data-i18n-aria="ariaOut">
+    <h2 data-i18n="outH"></h2>
+    <div class="cmd">
+      <pre id="cmd"></pre>
+      <button type="button" id="copy"></button>
+    </div>
+    <p class="note" id="cmdNote" hidden></p>
+  </section>
+
+  <p class="foot" data-i18n-html="foot"></p>
+  <p class="foot" data-i18n-html="links"></p>
+</div>
+
+<script>
+(function(){
+  var I18N = {
+    ja:{
+      docTitle:'タイムステップ分布ビューア', title:'タイムステップ分布ビューア',
+      lead:'sd-scripts の <code>timestep_sampling</code> が選ぶタイムステップの確率を、式から直接計算して描きます。サブセットごとに offset・リピート回数・画像数を入れると、混ざった全体の分布が分かります。左がノイズ、右がきれいな側です。',
+      ariaGlobal:'共通パラメータ', ariaDist:'分布', ariaSubs:'サブセット', ariaOut:'設定の出力',
+      ariaScale:'sigmoid_scale の値', ariaShift:'discrete_flow_shift の値',
+      chartAria:'タイムステップのサンプリング確率の分布（サブセットを混ぜた全体）',
+      optShift:'shift（シフト式あり）', optSigmoid:'sigmoid（シフトは無視）', optUniform:'uniform（一様。offset も無視）',
+      modeNote:'flux_shift / sigma / truncated_logit_normal は対象外です。',
+      scaleNote:'0〜2。約1.41を超えると中央が凹みます。',
+      shiftNoteOn:'1〜3。大きいほどノイズ側（左）に寄ります。', shiftNoteOff:'1〜3。この方式では無視されます。shift を選ぶと有効になります。',
+      presetsLab:'プリセット（scale / shift のみ）', preMound:'山型 0.5', preTrap:'台形 1.2', preDip:'凹み 1.8',
+      refLab:'基準との比較', refShow:'基準を重ねる', refSet:'いまの分布を基準にする', refInfo:'基準: ', refNone:'なし',
+      refDefault:'scale 0.5 / shift 1 / offset 0（単一）',
+      parts:'サブセット別の寄与', tblOpen:'表で見る', tblClose:'表を閉じる',
+      legMix:'全体（混合）', legPart:'（寄与）', legRef:'基準',
+      axisX:'Timestep（左 = ノイズ / 右 = きれい）', axisY:'確率 / 10ステップ幅',
+      tipAll:'全体 ', tipRef:'基準 ', range:'〜',
+      shapeLab:'形（目安）', meanLab:'平均 / 標準偏差', peakLab:'最頻の位置', clean:'きれい側 0〜200', mid:'中域 200〜800', noisy:'ノイズ側 800〜1000',
+      shPoint:'1点に集中', shFlat:'一様（平ら）', shDip:'二峰（中央が凹む）', shTrap:'台形（平らな頂上）', shMound:'山型',
+      insOne:'サブセットが1つなので、枚数とリピートは分布に影響しません。',
+      insUni:'uniform では offset が無視されるため、枚数とリピートを変えても分布は変わりません。',
+      insSame:function(o){return '全サブセットの offset が同じ（'+o+'）なので、枚数とリピートを変えても分布は変わりません。';},
+      insMix:function(sh){return 'offset が異なるため、サブセットの比率（画像数×リピート）で混ざります。いまの比率は '+sh+' です。同じ sigmoid_scale と shift でも、枚数やリピートを変えると全体の分布が変わります。';},
+      thSub:'サブセット', thRatio:'比率', thEff:'実効の偏り', thMean:'単独の平均', thClean:'単独のきれい側 0〜200', thTs:'タイムステップ', thAll:'全体', thRef:'基準',
+      subsetsH:'サブセット', addSub:'サブセットを追加',
+      subNote:'混合の重みは <b>画像数 × リピート回数</b> の比率です。画像数は TOML に書かれていないため、初期値の100枚は仮の値です。実際の枚数に直してください。',
+      cName:'名前', cOffset:'offset（−1〜+1）', cRep:'リピート回数', cImg:'画像数', cShare:'比率（画像×リピート）', del:'削除',
+      aSub:'サブセット', aName:'の名前', aOff:'の offset', aOffS:'の offset スライダー', aRep:'のリピート回数', aImg:'の画像数', aDel:'を削除',
+      tomlSum:'TOML を貼り付けて読み込む',
+      tomlLabel:'num_repeats と <code>timestep_sampling = { offset = … }</code> を読み取ります。画像数は読み取れません。',
+      tomlLoad:'読み込む', tomlNone:'[[datasets.subsets]] が見つかりません。',
+      tomlOk:function(n,cut,max){return n+'件を読み込みました。画像数は100枚の仮の値です。'+(cut?'（上限'+max+'件を超えた分は読み込んでいません）':'');},
+      outH:'学習設定', copy:'コピー', copied:'コピーしました', copySel:'選択してコピー',
+      cmtToml:'# dataset の TOML', cmtImgs:function(n){return '（画像数 '+n+'）';},
+      wOff:function(n,o){return '「'+n+'」の offset '+o+' はドキュメントの推奨範囲（−0.5〜0.5）の外です。分布が極端に歪みます。';},
+      wSig:'sigmoid では discrete_flow_shift は無視されます。',
+      wZero:'sigmoid_scale 0 は全サンプルが1点に集まります。学習には向きません。',
+      wTot:'画像数×リピートの合計が0です。重みは均等として計算しています。',
+      foot:'分布の式: サブセット i の t = sigmoid(sigmoid_scale·(z + offset_i))（z は標準正規）。shift 方式では t′ = t·s / (1 + (s−1)·t)（s = discrete_flow_shift）を追加で適用します。全体の分布 = Σ 重み_i × 分布_i、重み_i = 画像数_i × リピート_i ÷ 合計。<b>この混合は、offset が画像（サンプル）ごとに適用される前提の計算です。</b>公式ドキュメントにはサンプル単位かバッチ単位かの記載がなく、コードでは確認できていません。offset は anima_train_network.py と flux_train_network.py のみが読み、学習時だけ適用されます。<code>--show_timesteps_offset</code> のドキュメントの例は単一の値だけです。バッチサイズやバケットによる偏りは含みません。縦軸は10ステップ幅あたりの確率です。非公式ツールです。',
+      links:'<a href="https://github.com/kohya-ss/sd-scripts">kohya-ss/sd-scripts</a> の非公式ツールです。ライセンス: Apache-2.0（sd-scripts に準拠）。<a href="https://github.com/kohya-ss/sd-scripts/blob/main/docs/timestep_sampling_offset.md">offset のドキュメント</a>'
+    },
+    en:{
+      docTitle:'Timestep Distribution Viewer', title:'Timestep Distribution Viewer',
+      lead:'Plots the timestep probabilities chosen by sd-scripts\u2019 <code>timestep_sampling</code>, computed directly from the formulas. Enter offset, repeats and image count per subset to see the combined distribution. Left = noisy, right = clean.',
+      ariaGlobal:'Shared parameters', ariaDist:'Distribution', ariaSubs:'Subsets', ariaOut:'Settings output',
+      ariaScale:'sigmoid_scale value', ariaShift:'discrete_flow_shift value',
+      chartAria:'Distribution of timestep sampling probability (all subsets combined)',
+      optShift:'shift (with shift formula)', optSigmoid:'sigmoid (shift ignored)', optUniform:'uniform (flat; offset ignored too)',
+      modeNote:'flux_shift / sigma / truncated_logit_normal are not covered.',
+      scaleNote:'0\u20132. The center dips above about 1.41.',
+      shiftNoteOn:'1\u20133. Larger values move mass toward the noisy side (left).', shiftNoteOff:'1\u20133. Ignored in this mode. Choose shift to enable it.',
+      presetsLab:'Presets (scale / shift only)', preMound:'Mound 0.5', preTrap:'Trapezoid 1.2', preDip:'Dip 1.8',
+      refLab:'Compare with a reference', refShow:'Overlay reference', refSet:'Use current as reference', refInfo:'Reference: ', refNone:'none',
+      refDefault:'scale 0.5 / shift 1 / offset 0 (single)',
+      parts:'Per-subset contribution', tblOpen:'Show table', tblClose:'Hide table',
+      legMix:'Combined', legPart:' (contribution)', legRef:'Reference',
+      axisX:'Timestep (left = noisy / right = clean)', axisY:'Probability per 10-step bin',
+      tipAll:'Combined ', tipRef:'Reference ', range:'\u2013',
+      shapeLab:'Shape (rough)', meanLab:'Mean / std', peakLab:'Mode position', clean:'Clean side 0\u2013200', mid:'Middle 200\u2013800', noisy:'Noisy side 800\u20131000',
+      shPoint:'Single point', shFlat:'Uniform (flat)', shDip:'Bimodal (center dips)', shTrap:'Trapezoid (flat top)', shMound:'Mound',
+      insOne:'With a single subset, image count and repeats do not affect the distribution.',
+      insUni:'uniform ignores offset, so image counts and repeats do not change the distribution.',
+      insSame:function(o){return 'All subsets share the same offset ('+o+'), so image counts and repeats do not change the distribution.';},
+      insMix:function(sh){return 'The offsets differ, so subsets are mixed by their share (images \u00d7 repeats). Current share: '+sh+'. Even with the same sigmoid_scale and shift, changing image counts or repeats changes the combined distribution.';},
+      thSub:'Subset', thRatio:'Share', thEff:'Effective bias', thMean:'Own mean', thClean:'Own clean side 0\u2013200', thTs:'Timestep', thAll:'Combined', thRef:'Reference',
+      subsetsH:'Subsets', addSub:'Add subset',
+      subNote:'The mixing weight is the share of <b>images \u00d7 repeats</b>. Image counts are not in the TOML, so the initial 100 is a placeholder. Replace it with your real counts.',
+      cName:'Name', cOffset:'offset (\u22121 to +1)', cRep:'Repeats', cImg:'Images', cShare:'Share (images \u00d7 repeats)', del:'Remove',
+      aSub:'Subset ', aName:' name', aOff:' offset', aOffS:' offset slider', aRep:' repeats', aImg:' image count', aDel:' remove',
+      tomlSum:'Paste TOML to import',
+      tomlLabel:'Reads num_repeats and <code>timestep_sampling = { offset = \u2026 }</code>. Image counts cannot be read.',
+      tomlLoad:'Import', tomlNone:'No [[datasets.subsets]] found.',
+      tomlOk:function(n,cut,max){return 'Imported '+n+' subset(s). Image counts are a placeholder of 100.'+(cut?' (Anything beyond the limit of '+max+' was skipped.)':'');},
+      outH:'Training settings', copy:'Copy', copied:'Copied', copySel:'Selected \u2013 copy it',
+      cmtToml:'# dataset TOML', cmtImgs:function(n){return ' ('+n+' images)';},
+      wOff:function(n,o){return 'offset '+o+' of \u201c'+n+'\u201d is outside the documented recommended range (\u22120.5 to 0.5). The distribution becomes extremely skewed.';},
+      wSig:'sigmoid ignores discrete_flow_shift.',
+      wZero:'sigmoid_scale 0 collapses every sample to one point. Not suitable for training.',
+      wTot:'The sum of images \u00d7 repeats is 0. Weights are computed as equal.',
+      foot:'Formula: for subset i, t = sigmoid(sigmoid_scale\u00b7(z + offset_i)) with z standard normal. In shift mode, t\u2032 = t\u00b7s / (1 + (s\u22121)\u00b7t) is applied on top (s = discrete_flow_shift). Combined distribution = \u03a3 weight_i \u00d7 distribution_i, weight_i = images_i \u00d7 repeats_i \u00f7 total. <b>This mixture assumes offset is applied per image (sample).</b> The official docs do not say whether it is per sample or per batch, and I could not confirm it in the code. offset is read only by anima_train_network.py and flux_train_network.py and applies during training only. The docs\u2019 example for <code>--show_timesteps_offset</code> uses a single value. Effects of batch size and bucketing are not included. The y axis is the probability per 10-step bin. Unofficial tool.',
+      links:'Unofficial tool for <a href="https://github.com/kohya-ss/sd-scripts">kohya-ss/sd-scripts</a>. License: Apache-2.0 (same as sd-scripts). <a href="https://github.com/kohya-ss/sd-scripts/blob/main/docs/timestep_sampling_offset.md">offset doc</a>'
+    }
+  };
+  var LANG='en';
+  try{ var q=/[?&]lang=(ja|en)/.exec(location.search); var sv=null; try{ sv=localStorage.getItem('tsv-lang'); }catch(e){}
+    LANG = q ? q[1] : (sv==='ja'||sv==='en') ? sv : ((navigator.language||'').toLowerCase().indexOf('ja')===0 ? 'ja' : 'en'); }catch(e){}
+  function tr(k){ var v=I18N[LANG][k]; if(typeof v==='function') return v.apply(null,Array.prototype.slice.call(arguments,1)); return v; }
+
+  var NB = 100, MAXSUB = 6;
+  var COLORS = ['var(--s2)','var(--s3)','var(--s4)','var(--s5)','var(--s6)','var(--s7)'];
+  var st = {mode:'shift', scale:1.3, shift:1};
+  var subsets = [
+    {name:'subset 1', offset:0.5, repeats:1, images:100},
+    {name:'subset 2', offset:-1.0, repeats:1, images:100}
+  ];
+  var ref = null, refOn = true, tableOn = true, partsOn = true;
+  var W_ = [], parts = [], own = [], mix = [], base = null, yMax = 1;
+
+  function $(id){ return document.getElementById(id); }
+  function esc(s){ return String(s).replace(/[&<>"]/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function erf(x){ var s = x<0?-1:1; x=Math.abs(x); var t=1/(1+0.3275911*x);
+    var y = 1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x); return s*y; }
+  function Phi(z){ return 0.5*(1+erf(z/Math.SQRT2)); }
+  function fmt(v){ return (+(+v).toFixed(2)).toString(); }
+  function sname(s,k){ return s.name||('subset '+(k+1)); }
+
+  // One subset: element j = probability that the timestep falls in [j*1000/NB, (j+1)*1000/NB)
+  function distOne(p, offset){
+    var out = new Array(NB), j;
+    if(p.mode==='uniform'){ for(j=0;j<NB;j++) out[j]=1/NB; return out; }
+    var sc = Math.max(p.scale,1e-4), sh = p.mode==='shift'?p.shift:1, mu = p.scale*offset;
+    function cdf(s){ if(s<=0) return 0; if(s>=1) return 1;
+      var t = s/(sh-(sh-1)*s); return Phi((Math.log(t/(1-t))-mu)/sc); }
+    for(j=0;j<NB;j++) out[j] = cdf((j+1)/NB)-cdf(j/NB);
+    return out;
+  }
+  function weights(){
+    var tot=0; subsets.forEach(function(s){ tot+=Math.max(0,s.images)*Math.max(0,s.repeats); });
+    return subsets.map(function(s){ return tot>0 ? Math.max(0,s.images)*Math.max(0,s.repeats)/tot : 1/subsets.length; });
+  }
+  function compute(){
+    W_ = weights(); mix = new Array(NB).fill(0);
+    own = subsets.map(function(s){ return distOne(st,s.offset); });
+    parts = own.map(function(d,i){ return d.map(function(v){ return v*W_[i]; }); });
+    parts.forEach(function(p){ for(var j=0;j<NB;j++) mix[j]+=p[j]; });
+  }
+  function moments(a){ var m=0,v=0,j,x; for(j=0;j<NB;j++){ m+=a[j]*(j+.5)*1000/NB; }
+    for(j=0;j<NB;j++){ x=(j+.5)*1000/NB-m; v+=a[j]*x*x; } return {mean:m, std:Math.sqrt(v)}; }
+  function sum(a,i0,i1){ var s=0; for(var j=i0;j<i1;j++) s+=a[j]; return s; }
+  function secondPeak(a,m,dir){
+    var i=m, n=a.length;
+    while(i+dir>=0 && i+dir<n && a[i+dir]<=a[i]+1e-12) i+=dir;
+    if(i+dir<0 || i+dir>=n) return null;
+    var valley=a[i];
+    while(i+dir>=0 && i+dir<n && a[i+dir]>=a[i]-1e-12) i+=dir;
+    return {valley:valley, peak:a[i]};
+  }
+  function shapeOf(a){
+    if(st.mode!=='uniform' && st.scale<0.05) return 'shPoint';
+    var max=0,m=0,j; for(j=0;j<NB;j++) if(a[j]>max){max=a[j];m=j;}
+    var flat=true; for(j=0;j<NB;j++) if(Math.abs(a[j]-a[0])>1e-9){ flat=false; break; }
+    if(flat) return 'shFlat';
+    var d=[-1,1];
+    for(var k=0;k<2;k++){ var sp=secondPeak(a,m,d[k]); if(sp && sp.peak>sp.valley*1.06 && sp.peak>=0.4*max) return 'shDip'; }
+    var c=0; for(j=0;j<NB;j++) if(a[j]>=0.85*max) c++;
+    return c>=35 ? 'shTrap' : 'shMound';
+  }
+
+  // ---- chart ----
+  var W=760,H=330,L=52,R=14,T=14,B=44, PW=W-L-R, PH=H-T-B;
+  var svg=$('svg');
+  function xOf(ts){ return L+(1000-ts)/1000*PW; }
+  function yOf(v){ return T+PH-(v/yMax)*PH; }
+  function niceMax(v){ var e=Math.pow(10,Math.floor(Math.log10(v))), f=v/e;
+    var n = f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10; return n*e; }
+  function stepPath(a, close){
+    var d='', j;
+    for(j=0;j<NB;j++){
+      var xr=xOf(j*1000/NB), xl=xOf((j+1)*1000/NB), y=yOf(a[j]*100);
+      d += (j===0 ? 'M'+xr.toFixed(1)+' '+y.toFixed(1) : 'L'+xr.toFixed(1)+' '+y.toFixed(1)) + 'L'+xl.toFixed(1)+' '+y.toFixed(1);
+    }
+    if(close) d += 'L'+xOf(1000).toFixed(1)+' '+yOf(0)+'L'+xOf(0).toFixed(1)+' '+yOf(0)+'Z';
+    return d;
+  }
+  function showParts(){ return partsOn && subsets.length>1; }
+  function draw(){
+    var mx = Math.max.apply(null,mix)*100; if(refOn && base) mx = Math.max(mx, Math.max.apply(null,base)*100);
+    yMax = niceMax(mx*1.12);
+    var s='', i, tk=5, step=yMax/tk;
+    for(i=0;i<=tk;i++){ var v=step*i, y=yOf(v);
+      s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y+'" y2="'+y+'" stroke="var(--grid)" stroke-width="1"/>';
+      s+='<text x="'+(L-8)+'" y="'+(y+4)+'" text-anchor="end">'+(+v.toFixed(2))+'%</text>'; }
+    for(i=0;i<=10;i+=2){ var ts=1000-i*100, x=xOf(ts);
+      s+='<line x1="'+x+'" x2="'+x+'" y1="'+(T+PH)+'" y2="'+(T+PH+4)+'" stroke="var(--axis)"/>';
+      s+='<text x="'+x+'" y="'+(T+PH+17)+'" text-anchor="middle">'+ts+'</text>'; }
+    s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+(T+PH)+'" y2="'+(T+PH)+'" stroke="var(--axis)"/>';
+    s+='<text x="'+(L+PW/2)+'" y="'+(H-8)+'" text-anchor="middle">'+esc(tr('axisX'))+'</text>';
+    s+='<text transform="translate(12 '+(T+PH/2)+') rotate(-90)" text-anchor="middle">'+esc(tr('axisY'))+'</text>';
+    s+='<path d="'+stepPath(mix,true)+'" fill="var(--series-fill)"/>';
+    if(showParts()) parts.forEach(function(p,k){
+      s+='<path d="'+stepPath(p,false)+'" fill="none" stroke="'+COLORS[k]+'" stroke-width="1.75" stroke-linejoin="round"/>'; });
+    if(refOn && base) s+='<path d="'+stepPath(base,false)+'" fill="none" stroke="var(--ref)" stroke-width="1.5" stroke-dasharray="5 4" stroke-linejoin="round"/>';
+    s+='<path d="'+stepPath(mix,false)+'" fill="none" stroke="var(--series-1)" stroke-width="2.5" stroke-linejoin="round"/>';
+    s+='<g id="cross" hidden><line id="cl" y1="'+T+'" y2="'+(T+PH)+'" stroke="var(--axis)" stroke-dasharray="3 3"/></g>';
+    s+='<rect id="hit" x="'+L+'" y="'+T+'" width="'+PW+'" height="'+PH+'" fill="transparent"/>';
+    svg.innerHTML = s;
+    bindHover();
+  }
+  function legend(){
+    var h='<span><i></i>'+esc(tr('legMix'))+'</span>';
+    if(showParts()) subsets.forEach(function(s,k){ h+='<span style="color:'+COLORS[k]+'"><i class="part"></i><span style="color:var(--fg)">'+esc(sname(s,k))+esc(tr('legPart'))+'</span></span>'; });
+    if(refOn && ref) h+='<span><i class="ref"></i>'+esc(tr('legRef'))+'</span>';
+    $('legend').innerHTML=h;
+  }
+  function bindHover(){
+    var hit=$('hit'), tip=$('tip'), cross=$('cross'), cl=$('cl'), box=$('chartbox');
+    function move(e){
+      var r=svg.getBoundingClientRect(), px=(e.clientX-r.left)/r.width*W;
+      var frac=(px-L)/PW; if(frac<0||frac>1){ leave(); return; }
+      var ts=1000-frac*1000, j=Math.min(NB-1,Math.max(0,Math.floor(ts/1000*NB)));
+      var x=xOf((j+.5)*1000/NB); cl.setAttribute('x1',x); cl.setAttribute('x2',x); cross.removeAttribute('hidden');
+      var html='<b>'+Math.round((j+1)*1000/NB)+tr('range')+Math.round(j*1000/NB)+'</b><br>'+tr('tipAll')+(mix[j]*100).toFixed(2)+'%';
+      if(showParts()) subsets.forEach(function(s,k){ html+='<br><span style="color:'+COLORS[k]+'">\u25cf</span> '+esc(sname(s,k))+' '+(parts[k][j]*100).toFixed(2)+'%'; });
+      if(refOn && base) html+='<br>'+tr('tipRef')+(base[j]*100).toFixed(2)+'%';
+      tip.innerHTML=html; tip.hidden=false;
+      var bx=box.getBoundingClientRect(), tx=x/W*r.width+(r.left-bx.left);
+      tx=Math.min(Math.max(tx,70),bx.width-70);
+      tip.style.left=tx+'px'; tip.style.top=Math.max(60,(yOf(mix[j]*100)/H*r.height)+(r.top-bx.top)-6)+'px';
+    }
+    function leave(){ tip.hidden=true; cross.setAttribute('hidden',''); }
+    hit.addEventListener('pointermove',move); hit.addEventListener('pointerdown',move); hit.addEventListener('pointerleave',leave);
+  }
+
+  // ---- numbers, tables, insight ----
+  function pct(v){ return v.toFixed(1)+'<small>%</small>'; }
+  function stats(){
+    var m=moments(mix), pk=0, j; for(j=0;j<NB;j++) if(mix[j]>mix[pk]) pk=j;
+    $('stats').innerHTML =
+      '<div class="stat"><div class="k">'+tr('shapeLab')+'</div><div class="v"><span class="shape">'+tr(shapeOf(mix))+'</span></div></div>'+
+      '<div class="stat"><div class="k">'+tr('meanLab')+'</div><div class="v">'+Math.round(m.mean)+' <small>/ '+Math.round(m.std)+'</small></div></div>'+
+      '<div class="stat"><div class="k">'+tr('peakLab')+'</div><div class="v">'+Math.round((pk+.5)*1000/NB)+'</div></div>'+
+      '<div class="stat"><div class="k">'+tr('clean')+'</div><div class="v">'+pct(sum(mix,0,20)*100)+'</div></div>'+
+      '<div class="stat"><div class="k">'+tr('mid')+'</div><div class="v">'+pct(sum(mix,20,80)*100)+'</div></div>'+
+      '<div class="stat"><div class="k">'+tr('noisy')+'</div><div class="v">'+pct(sum(mix,80,NB)*100)+'</div></div>';
+  }
+  function insight(){
+    var el=$('insight'), n=subsets.length, offs=subsets.map(function(s){ return s.offset; });
+    var same = offs.every(function(o){ return Math.abs(o-offs[0])<1e-9; });
+    var shares = W_.map(function(w){ return (w*100).toFixed(1)+'%'; }).join(' : ');
+    if(n===1) el.textContent=tr('insOne');
+    else if(st.mode==='uniform') el.textContent=tr('insUni');
+    else if(same) el.textContent=tr('insSame',fmt(offs[0]));
+    else el.textContent=tr('insMix',shares);
+  }
+  function subtable(){
+    var h='<table><thead><tr><th>'+tr('thSub')+'</th><th>'+tr('thRatio')+'</th><th>offset</th><th>'+tr('thEff')+'</th><th>'+tr('thMean')+'</th><th>'+tr('thClean')+'</th></tr></thead><tbody>';
+    subsets.forEach(function(s,k){ var m=moments(own[k]);
+      h+='<tr><td><span style="color:'+COLORS[k]+'">\u25cf</span> '+esc(sname(s,k))+'</td><td>'+(W_[k]*100).toFixed(1)+'%</td><td>'+fmt(s.offset)+'</td><td>'+
+         (st.mode==='uniform'?'\u2014':fmt(st.scale*s.offset))+'</td><td>'+Math.round(m.mean)+'</td><td>'+(sum(own[k],0,20)*100).toFixed(1)+'%</td></tr>'; });
+    $('subtable').innerHTML=h+'</tbody></table>';
+  }
+  function table(){
+    var sp=showParts();
+    var h='<table><thead><tr><th>'+tr('thTs')+'</th><th>'+tr('thAll')+'</th>';
+    if(sp) subsets.forEach(function(s,k){ h+='<th><span style="color:'+COLORS[k]+'">\u25cf</span> '+esc(sname(s,k))+'</th>'; });
+    h+=(refOn&&base?'<th>'+tr('thRef')+'</th>':'')+'</tr></thead><tbody>';
+    for(var b=9;b>=0;b--){ h+='<tr><td>'+((b+1)*100)+tr('range')+(b*100)+'</td><td>'+(sum(mix,b*10,b*10+10)*100).toFixed(2)+'%</td>';
+      if(sp) parts.forEach(function(p){ h+='<td>'+(sum(p,b*10,b*10+10)*100).toFixed(2)+'%</td>'; });
+      h+=(refOn&&base?'<td>'+(sum(base,b*10,b*10+10)*100).toFixed(2)+'%</td>':'')+'</tr>'; }
+    $('tablewrap').innerHTML=h+'</tbody></table>';
+  }
+  function cmd(){
+    var c, u=st.mode==='uniform';
+    if(u) c='--timestep_sampling uniform';
+    else if(st.mode==='sigmoid') c='--timestep_sampling sigmoid --sigmoid_scale '+fmt(st.scale);
+    else c='--timestep_sampling shift --sigmoid_scale '+fmt(st.scale)+' --discrete_flow_shift '+fmt(st.shift);
+    c+='\n\n'+tr('cmtToml');
+    subsets.forEach(function(s){
+      c+='\n[[datasets.subsets]]\n# '+(s.name||'subset')+tr('cmtImgs',s.images)+'\nnum_repeats = '+s.repeats;
+      if(!u && Math.abs(s.offset)>1e-9) c+='\n[datasets.subsets.custom_attributes]\ntimestep_sampling = { offset = '+fmt(s.offset)+' }';
+      c+='\n';
+    });
+    $('cmd').textContent=c.replace(/\n+$/,'');
+    var msgs=[];
+    if(!u) subsets.forEach(function(s){ if(Math.abs(s.offset)>0.5) msgs.push(tr('wOff',s.name||'subset',fmt(s.offset))); });
+    if(st.mode==='sigmoid' && st.shift!==1) msgs.push(tr('wSig'));
+    if(!u && st.scale<0.05) msgs.push(tr('wZero'));
+    var tot=0; subsets.forEach(function(s){ tot+=Math.max(0,s.images)*Math.max(0,s.repeats); });
+    if(tot<=0) msgs.push(tr('wTot'));
+    var n=$('cmdNote'); n.hidden=!msgs.length; n.textContent=msgs.join(' ');
+  }
+
+  // ---- reference ----
+  function setDefaultRef(){ ref={bins:distOne({mode:'shift',scale:0.5,shift:1},0), label:null}; }
+  function refInfo(){ $('refInfo').textContent=tr('refInfo')+(ref?(ref.label||tr('refDefault')):tr('refNone')); $('refToggle').setAttribute('aria-pressed',refOn); }
+  function describeNow(){
+    return st.mode==='uniform' ? 'uniform' : st.mode+' / scale '+fmt(st.scale)+(st.mode==='shift'?' / shift '+fmt(st.shift):'')+' / '+
+      subsets.map(function(s,k){ return fmt(s.offset)+'\u00d7'+(W_[k]*100).toFixed(0)+'%'; }).join(' + ');
+  }
+
+  // ---- subset rows ----
+  function renderRows(){
+    var box=$('subrows'); box.innerHTML='';
+    subsets.forEach(function(s,k){
+      var row=document.createElement('div'); row.className='subrow'; var a=tr('aSub')+(k+1);
+      row.innerHTML=
+        '<span class="dot" style="background:'+COLORS[k]+'"></span>'+
+        '<div class="cell"><span>'+tr('cName')+'</span><input type="text" id="sub-'+k+'-name" value="'+esc(s.name)+'" aria-label="'+esc(a+tr('aName'))+'"></div>'+
+        '<div class="cell"><span>'+tr('cOffset')+'</span><div class="off"><input type="number" id="sub-'+k+'-offn" min="-1" max="1" step="0.05" value="'+fmt(s.offset)+'" aria-label="'+esc(a+tr('aOff'))+'">'+
+          '<input type="range" id="sub-'+k+'-off" min="-1" max="1" step="0.05" value="'+s.offset+'" aria-label="'+esc(a+tr('aOffS'))+'"></div></div>'+
+        '<div class="cell"><span>'+tr('cRep')+'</span><input type="number" id="sub-'+k+'-rep" min="0" step="1" value="'+s.repeats+'" aria-label="'+esc(a+tr('aRep'))+'"></div>'+
+        '<div class="cell"><span>'+tr('cImg')+'</span><input type="number" id="sub-'+k+'-img" min="0" step="1" value="'+s.images+'" aria-label="'+esc(a+tr('aImg'))+'"></div>'+
+        '<div class="cell"><span>'+tr('cShare')+'</span><div class="share" id="sub-'+k+'-share"></div></div>'+
+        '<div class="cell"><span>&nbsp;</span><button type="button" class="x" id="sub-'+k+'-del" aria-label="'+esc(a+tr('aDel'))+'"'+(subsets.length<=1?' disabled':'')+'>'+tr('del')+'</button></div>';
+      box.appendChild(row);
+      function num(id,def){ var v=parseFloat($(id).value); return isNaN(v)?def:v; }
+      $('sub-'+k+'-name').addEventListener('input',function(e){ s.name=e.target.value; update(); });
+      $('sub-'+k+'-off').addEventListener('input',function(e){ s.offset=parseFloat(e.target.value); $('sub-'+k+'-offn').value=fmt(s.offset); update(); });
+      $('sub-'+k+'-offn').addEventListener('change',function(e){ var v=parseFloat(e.target.value); if(isNaN(v)) v=s.offset; s.offset=Math.min(1,Math.max(-1,v)); $('sub-'+k+'-offn').value=fmt(s.offset); $('sub-'+k+'-off').value=s.offset; update(); });
+      $('sub-'+k+'-rep').addEventListener('input',function(e){ s.repeats=Math.max(0,Math.round(num('sub-'+k+'-rep',s.repeats))); update(); });
+      $('sub-'+k+'-img').addEventListener('input',function(e){ s.images=Math.max(0,Math.round(num('sub-'+k+'-img',s.images))); update(); });
+      $('sub-'+k+'-del').addEventListener('click',function(){ if(subsets.length>1){ subsets.splice(k,1); renderRows(); update(); } });
+    });
+    $('addSub').disabled = subsets.length>=MAXSUB;
+  }
+  function shares(){ subsets.forEach(function(s,k){ var el=$('sub-'+k+'-share'); if(el) el.textContent=(W_[k]*100).toFixed(1)+'%'; }); }
+
+  function update(){
+    compute();
+    base = (refOn && ref) ? ref.bins : null;
+    legend(); draw(); stats(); insight(); subtable(); cmd(); shares(); refInfo();
+    $('tblToggle').textContent = tableOn ? tr('tblClose') : tr('tblOpen');
+    if(tableOn) table();
+  }
+  function syncGlobal(){
+    ['scale','shift'].forEach(function(k){ $(k).value=st[k]; $(k+'-n').value=fmt(st[k]); });
+    $('mode').value=st.mode;
+    var u=st.mode==='uniform', s=st.mode==='shift';
+    [['f-scale',u],['f-shift',!s]].forEach(function(x){
+      var el=$(x[0]); el.setAttribute('aria-disabled',x[1]?'true':'false');
+      Array.prototype.forEach.call(el.querySelectorAll('input'),function(i){ i.disabled=x[1]; }); });
+    $('shift-sub').textContent = s ? tr('shiftNoteOn') : tr('shiftNoteOff');
+  }
+
+  // ---- language ----
+  function applyLang(){
+    document.documentElement.lang=LANG; document.title=tr('docTitle');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-i18n]'),function(el){ el.textContent=tr(el.getAttribute('data-i18n')); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-i18n-html]'),function(el){ el.innerHTML=tr(el.getAttribute('data-i18n-html')); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-i18n-aria]'),function(el){ el.setAttribute('aria-label',tr(el.getAttribute('data-i18n-aria'))); });
+    svg.setAttribute('aria-label',tr('chartAria'));
+    $('copy').textContent=tr('copy');
+    $('lang-ja').setAttribute('aria-pressed',LANG==='ja'); $('lang-en').setAttribute('aria-pressed',LANG==='en');
+  }
+  function setLang(l){ LANG=l; try{ localStorage.setItem('tsv-lang',l); }catch(e){}
+    applyLang(); syncGlobal(); renderRows(); update(); $('tomlMsg').textContent=''; }
+
+  // ---- TOML import ----
+  function parseToml(t){
+    var blocks=t.split(/\[\[\s*datasets\.subsets\s*\]\]/).slice(1), out=[];
+    blocks.forEach(function(b){
+      var rep=/num_repeats\s*=\s*(\d+)/.exec(b);
+      var off=/timestep_sampling\s*=\s*\{[^}]*offset\s*=\s*(-?\d*\.?\d+)/.exec(b);
+      var dir=/image_dir\s*=\s*['"]([^'"]+)['"]/.exec(b);
+      var name=dir ? dir[1].split('/').filter(Boolean).pop() : 'subset '+(out.length+1);
+      out.push({name:name, offset:off?parseFloat(off[1]):0, repeats:rep?parseInt(rep[1],10):1, images:100});
+    });
+    return out;
+  }
+
+  // ---- events ----
+  var ranges={scale:[0,2],shift:[1,3]};
+  ['scale','shift'].forEach(function(k){
+    $(k).addEventListener('input',function(e){ st[k]=parseFloat(e.target.value); syncGlobal(); update(); });
+    $(k+'-n').addEventListener('change',function(e){ var v=parseFloat(e.target.value); if(isNaN(v)) v=st[k];
+      st[k]=Math.min(ranges[k][1],Math.max(ranges[k][0],v)); syncGlobal(); update(); });
+  });
+  $('mode').addEventListener('change',function(e){ st.mode=e.target.value; syncGlobal(); update(); });
+  $('presets').addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b) return; var p=b.dataset.p.split(',').map(parseFloat);
+    st.scale=p[0]; st.shift=p[1]; if(st.mode==='uniform') st.mode='shift'; syncGlobal(); update(); });
+  $('refToggle').addEventListener('click',function(){ refOn=!refOn; update(); });
+  $('refSave').addEventListener('click',function(){ ref={bins:mix.slice(), label:describeNow()}; refOn=true; update(); });
+  $('partsToggle').addEventListener('click',function(){ partsOn=!partsOn; $('partsToggle').setAttribute('aria-pressed',partsOn); update(); });
+  $('tblToggle').addEventListener('click',function(){ tableOn=!tableOn; $('tblToggle').setAttribute('aria-pressed',tableOn);
+    $('tablewrap').hidden=!tableOn; update(); });
+  $('addSub').addEventListener('click',function(){ if(subsets.length>=MAXSUB) return;
+    subsets.push({name:'subset '+(subsets.length+1), offset:0, repeats:1, images:100}); renderRows(); update(); });
+  $('tomlLoad').addEventListener('click',function(){
+    var r=parseToml($('tomlin').value), msg=$('tomlMsg');
+    if(!r.length){ msg.textContent=tr('tomlNone'); return; }
+    var cut=r.length>MAXSUB; if(cut) r=r.slice(0,MAXSUB);
+    subsets=r; renderRows(); update();
+    msg.textContent=tr('tomlOk',r.length,cut,MAXSUB);
+  });
+  $('copy').addEventListener('click',function(){
+    var t=$('cmd').textContent, b=$('copy');
+    function done(ok){ b.textContent=ok?tr('copied'):tr('copySel'); setTimeout(function(){ b.textContent=tr('copy'); },1600); }
+    function fallback(){ var r=document.createRange(); r.selectNodeContents($('cmd')); var s=getSelection(); s.removeAllRanges(); s.addRange(r); done(false); }
+    try{ navigator.clipboard.writeText(t).then(function(){ done(true); },fallback); }catch(e){ fallback(); }
+  });
+  $('lang-ja').addEventListener('click',function(){ setLang('ja'); });
+  $('lang-en').addEventListener('click',function(){ setLang('en'); });
+
+  setDefaultRef(); applyLang(); syncGlobal(); renderRows(); update();
+})();
+</script>
+
+</body>
+</html>
