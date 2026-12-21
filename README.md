@@ -6,7 +6,7 @@ Interactive viewer for the timestep sampling distribution of [kohya-ss/sd-script
 **Live:** [https://colorfulflowers.github.io/sd-scripts_TimestepDistributionViewer/](https://colorfulflowers.github.io/sd-scripts_TimestepDistributionViewer/)
 
 ## Features / 機能
-- `sigmoid_scale` (0–2), `discrete_flow_shift` (1–3), per-subset `offset` (−1…+1)
+- `sigmoid_scale` (0–2), `discrete_flow_shift` (1–3), per-subset `offset` (−2…+2)
 - Multiple subsets with `num_repeats` and image count → combined (mixture) distribution, weight = images × repeats
 - Per-subset contribution, reference overlay, table view, TOML import, copyable CLI/TOML output
 - English / 日本語 toggle (`?lang=en` / `?lang=ja`)
