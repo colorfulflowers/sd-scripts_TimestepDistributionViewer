@@ -3,7 +3,7 @@
 Interactive viewer for the timestep sampling distribution of [kohya-ss/sd-scripts](https://github.com/kohya-ss/sd-scripts) (Anima / Flux style `sigmoid` / `shift` / `uniform`).
 [kohya-ss/sd-scripts](https://github.com/kohya-ss/sd-scripts) のタイムステップ分布を可視化する非公式ビューアです。
 
-**Live:** `[https://colorfulflowers.github.io/sd-scripts_TimestepDistributionViewer/](https://colorfulflowers.github.io/sd-scripts_TimestepDistributionViewer/)`
+**Live:** [https://colorfulflowers.github.io/sd-scripts_TimestepDistributionViewer/](https://colorfulflowers.github.io/sd-scripts_TimestepDistributionViewer/)
 
 ## Features / 機能
 - `sigmoid_scale` (0–2), `discrete_flow_shift` (1–3), per-subset `offset` (−1…+1)
