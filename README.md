@@ -19,8 +19,8 @@ Combined = Σ weight_i × distribution_i.
 Verified against the sd-scripts source (`anima_train_network.py`, `library/flux_train_utils.py`): `offset` is applied per sample (each image uses its own subset's offset), and it is added before `sigmoid_scale` is applied, so the effective bias is `sigmoid_scale × offset`.
 sd-scripts のソースで確認済み: offset はサンプル単位で適用され、sigmoid_scale を掛ける前に加わります（実効の偏り = sigmoid_scale × offset）。
 
-## Deploy (GitHub Pages)
-Settings → Pages → Deploy from a branch → `main` / `(root)`.
+## Tips
+By creating multiple datasets with the same content but different directory names, you can flexibly define the range of　timestep　sampling used. Enjoy—and happy training!
 
 ## License
 Apache-2.0, following sd-scripts. See [LICENSE](LICENSE). / sd-scripts に準拠して Apache-2.0。
