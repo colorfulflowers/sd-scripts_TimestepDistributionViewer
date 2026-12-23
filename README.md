@@ -21,6 +21,7 @@ sd-scripts のソースで確認済み: offset はサンプル単位で適用さ
 
 ## Tips
 By creating multiple datasets with the same content but different directory names, you can flexibly define the range of　timestep　sampling used. Enjoy—and happy training!
+内容は同一のディレクトリ名が異なるデータセットを複数作成することで、使用するタイムステップ・サンプリングの範囲を柔軟に定義できます。それでは、ぜひ活用して、楽しいトレーニングを！
 
 ## License
 Apache-2.0, following sd-scripts. See [LICENSE](LICENSE). / sd-scripts に準拠して Apache-2.0。
