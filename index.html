@@ -73,6 +73,10 @@ svg text{fill:var(--muted);font-family:var(--font-body);font-size:11px;font-vari
 .stat .v{font-family:var(--font-head);font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}
 .stat .v small{font-family:var(--font-body);font-size:12px;font-weight:400;color:var(--muted)}
 .shape{display:inline-block;background:var(--chip);border-radius:6px;padding:1px 8px;font-family:var(--font-body);font-size:14px}
+.diffbox{margin-top:12px}
+.diffhead{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;font-size:13px;margin-bottom:4px}
+.diffhead b{font-family:var(--font-head);font-weight:600}
+.diffhead .sw{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-1px;margin-right:6px}
 .insight{margin:12px 0 0;padding:8px 10px;background:var(--chip);border-radius:6px;font-size:13px}
 .cmd{display:flex;gap:8px;align-items:flex-start;margin-top:12px}
 .cmd pre{flex:1;margin:0;min-width:0;overflow-x:auto;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-family:var(--font-mono);font-size:12px}
@@ -159,12 +163,20 @@ summary{cursor:pointer;font-size:13px;font-weight:500}
         <div class="legend" id="legend"></div>
         <div class="presets">
           <button type="button" id="partsToggle" aria-pressed="true" data-i18n="parts"></button>
+          <button type="button" id="diffToggle" aria-pressed="false" data-i18n="diffBtn"></button>
           <button type="button" id="tblToggle" aria-pressed="true"></button>
         </div>
       </div>
       <div class="chartbox" id="chartbox">
         <svg id="svg" viewBox="0 0 760 330" role="img"></svg>
         <div class="tip" id="tip" hidden></div>
+      </div>
+      <div class="diffbox" id="diffbox" hidden>
+        <div class="diffhead"><b data-i18n="diffH"></b><span><i class="sw" style="background:var(--series-1)"></i><span data-i18n="diffSign"></span></span><span class="sub" data-i18n="diffDark"></span></div>
+        <div class="chartbox" id="chartbox2">
+          <svg id="svg2" viewBox="0 0 760 330" role="img"></svg>
+          <div class="tip" id="tip2" hidden></div>
+        </div>
       </div>
       <div class="tablewrap" id="tablewrap"></div>
       <p class="insight" id="insight"></p>
@@ -210,6 +222,7 @@ summary{cursor:pointer;font-size:13px;font-weight:500}
 (function(){
   var I18N = {
     ja:{
+      diffH:'基準との差分', diffBtn:'差分を表示', diffSign:'＋ 基準の方が多い / − 現在の方が多い', diffDark:'0から離れるほど濃い色', diffAria:'基準 − 現在（全体）の差分。横軸はタイムステップ、縦軸は確率の差（ポイント）', axisDX:'差分 = 基準 − 現在（ポイント）', axisDY:'Timestep', tipDiff:'差分 ', tipCur:'現在 ', tipRefv:'基準 ',
       docTitle:'タイムステップ分布ビューア', title:'タイムステップ分布ビューア',
       lead:'sd-scripts の <code>timestep_sampling</code> が選ぶタイムステップの確率を、式から直接計算して描きます。サブセットごとに offset・リピート回数・画像数を入れると、混ざった全体の分布が分かります。左がノイズ、右がきれいな側です。',
       ariaGlobal:'共通パラメータ', ariaDist:'分布', ariaSubs:'サブセット', ariaOut:'設定の出力',
@@ -251,6 +264,7 @@ summary{cursor:pointer;font-size:13px;font-weight:500}
       links:'<a href="https://github.com/kohya-ss/sd-scripts">kohya-ss/sd-scripts</a> の非公式ツールです。ライセンス: Apache-2.0（sd-scripts に準拠）。<a href="https://github.com/kohya-ss/sd-scripts/blob/main/docs/timestep_sampling_offset.md">offset のドキュメント</a>'
     },
     en:{
+      diffH:'Difference from reference', diffBtn:'Show difference', diffSign:'+ reference higher / \u2212 current higher', diffDark:'Darker = farther from 0', diffAria:'Difference reference minus current (combined). Horizontal axis is timestep, vertical axis is the probability difference in points', axisDX:'Difference = reference \u2212 current (points)', axisDY:'Timestep', tipDiff:'Diff ', tipCur:'Current ', tipRefv:'Reference ',
       docTitle:'Timestep Distribution Viewer', title:'Timestep Distribution Viewer',
       lead:'Plots the timestep probabilities chosen by sd-scripts\u2019 <code>timestep_sampling</code>, computed directly from the formulas. Enter offset, repeats and image count per subset to see the combined distribution. Left = noisy, right = clean.',
       ariaGlobal:'Shared parameters', ariaDist:'Distribution', ariaSubs:'Subsets', ariaOut:'Settings output',
@@ -304,7 +318,7 @@ summary{cursor:pointer;font-size:13px;font-weight:500}
     {name:'subset 1', offset:0.5, repeats:1, images:100},
     {name:'subset 2', offset:-1.0, repeats:1, images:100}
   ];
-  var ref = null, refOn = true, tableOn = true, partsOn = true;
+  var ref = null, refOn = true, tableOn = true, diffOn = false, partsOn = true;
   var W_ = [], parts = [], own = [], mix = [], base = null, yMax = 1;
 
   function $(id){ return document.getElementById(id); }
@@ -396,6 +410,45 @@ summary{cursor:pointer;font-size:13px;font-weight:500}
     s+='<rect id="hit" x="'+L+'" y="'+T+'" width="'+PW+'" height="'+PH+'" fill="transparent"/>';
     svg.innerHTML = s;
     bindHover();
+  }
+  function drawDiff(){
+    var s2=$('svg2'), d=[], j, mx=0;
+    for(j=0;j<NB;j++){ d[j]=(ref.bins[j]-mix[j])*100; mx=Math.max(mx,Math.abs(d[j])); }
+    var dMax=niceMax(Math.max(mx*1.12,0.1)), zy=T+PH/2;
+    function yD(v){ return zy-v/dMax*(PH/2); }
+    var s='', i, bw=PW/NB;
+    for(i=-2;i<=2;i++){ var v=dMax*i/2, y=yD(v);
+      s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y+'" y2="'+y+'" stroke="var(--grid)" stroke-width="1"/>';
+      s+='<text x="'+(L-8)+'" y="'+(y+4)+'" text-anchor="end">'+(v>0?'+':'')+(+v.toFixed(2))+'</text>'; }
+    for(i=0;i<=10;i+=2){ var ts=1000-i*100, x=xOf(ts);
+      s+='<line x1="'+x+'" x2="'+x+'" y1="'+(T+PH)+'" y2="'+(T+PH+4)+'" stroke="var(--axis)"/>';
+      s+='<text x="'+x+'" y="'+(T+PH+17)+'" text-anchor="middle">'+ts+'</text>'; }
+    for(j=0;j<NB;j++){
+      var v=d[j]; if(Math.abs(v)<1e-9) continue;
+      var op=(0.12+0.88*Math.min(1,Math.abs(v)/Math.max(mx,1e-9))).toFixed(3);
+      var x0=xOf((j+1)*1000/NB), y1=Math.min(zy,yD(v)), h=Math.abs(yD(v)-zy);
+      s+='<rect x="'+x0.toFixed(1)+'" y="'+y1.toFixed(1)+'" width="'+(bw+0.4).toFixed(2)+'" height="'+h.toFixed(1)+'" fill="var(--series-1)" fill-opacity="'+op+'"/>';
+    }
+    s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+zy+'" y2="'+zy+'" stroke="var(--fg)" stroke-width="1.5"/>';
+    s+='<text x="'+(L+PW/2)+'" y="'+(H-8)+'" text-anchor="middle">'+esc(tr('axisX'))+'</text>';
+    s+='<text transform="translate(12 '+(T+PH/2)+') rotate(-90)" text-anchor="middle">'+esc(tr('axisDX'))+'</text>';
+    s+='<line id="cl2" y1="'+T+'" y2="'+(T+PH)+'" stroke="var(--axis)" stroke-dasharray="3 3" hidden/>';
+    s+='<rect id="hit2" x="'+L+'" y="'+T+'" width="'+PW+'" height="'+PH+'" fill="transparent"/>';
+    s2.innerHTML=s; s2.setAttribute('aria-label',tr('diffAria'));
+    var hit=$('hit2'), tip=$('tip2'), cl=$('cl2'), box=$('chartbox2');
+    function move(e){
+      var r=s2.getBoundingClientRect(), px=(e.clientX-r.left)/r.width*W, fr=(px-L)/PW;
+      if(fr<0||fr>1){ leave(); return; }
+      var ts=1000-fr*1000, k=Math.min(NB-1,Math.max(0,Math.floor(ts/1000*NB))), x=xOf((k+.5)*1000/NB);
+      cl.setAttribute('x1',x); cl.setAttribute('x2',x); cl.removeAttribute('hidden');
+      tip.innerHTML='<b>'+Math.round((k+1)*1000/NB)+tr('range')+Math.round(k*1000/NB)+'</b><br>'+tr('tipRefv')+(ref.bins[k]*100).toFixed(2)+'%<br>'+tr('tipCur')+(mix[k]*100).toFixed(2)+'%<br>'+tr('tipDiff')+(d[k]>0?'+':'')+d[k].toFixed(2);
+      tip.hidden=false;
+      var bx=box.getBoundingClientRect(), tx=x/W*r.width+(r.left-bx.left);
+      tx=Math.min(Math.max(tx,70),bx.width-70);
+      tip.style.left=tx+'px'; tip.style.top=Math.max(60,(yD(d[k])/H*r.height)+(r.top-bx.top)-6)+'px';
+    }
+    function leave(){ tip.hidden=true; cl.setAttribute('hidden',''); }
+    hit.addEventListener('pointermove',move); hit.addEventListener('pointerdown',move); hit.addEventListener('pointerleave',leave);
   }
   function legend(){
     var h='<span><i></i>'+esc(tr('legMix'))+'</span>';
@@ -519,7 +572,7 @@ summary{cursor:pointer;font-size:13px;font-weight:500}
   function update(){
     compute();
     base = (refOn && ref) ? ref.bins : null;
-    legend(); draw(); stats(); insight(); subtable(); cmd(); shares(); refInfo();
+    legend(); draw(); $('diffbox').hidden=!diffOn; if(diffOn) drawDiff(); stats(); insight(); subtable(); cmd(); shares(); refInfo();
     $('tblToggle').textContent = tableOn ? tr('tblClose') : tr('tblOpen');
     if(tableOn) table();
   }
@@ -572,6 +625,7 @@ summary{cursor:pointer;font-size:13px;font-weight:500}
   $('refToggle').addEventListener('click',function(){ refOn=!refOn; update(); });
   $('refSave').addEventListener('click',function(){ ref={bins:mix.slice(), label:describeNow()}; refOn=true; update(); });
   $('partsToggle').addEventListener('click',function(){ partsOn=!partsOn; $('partsToggle').setAttribute('aria-pressed',partsOn); update(); });
+  $('diffToggle').addEventListener('click',function(){ diffOn=!diffOn; $('diffToggle').setAttribute('aria-pressed',diffOn); update(); });
   $('tblToggle').addEventListener('click',function(){ tableOn=!tableOn; $('tblToggle').setAttribute('aria-pressed',tableOn);
     $('tablewrap').hidden=!tableOn; update(); });
   $('addSub').addEventListener('click',function(){ if(subsets.length>=MAXSUB) return;
