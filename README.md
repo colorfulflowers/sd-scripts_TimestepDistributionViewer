@@ -16,11 +16,11 @@ Interactive viewer for the timestep sampling distribution of [kohya-ss/sd-script
 `t = sigmoid(sigmoid_scale · (z + offset))`, `z ~ N(0,1)`; in `shift` mode `t' = t·s / (1 + (s−1)·t)` with `s = discrete_flow_shift`.
 Combined = Σ weight_i × distribution_i.
 
-Verified against the sd-scripts source (`anima_train_network.py`, `library/flux_train_utils.py`): `offset` is applied per sample (each image uses its own subset's offset), and it is added before `sigmoid_scale` is applied, so the effective bias is `sigmoid_scale × offset`.
+Verified against the sd-scripts source (`anima_train_network.py`, `library/flux_train_utils.py`): `offset` is applied per sample (each image uses its own subset's offset), and it is added before `sigmoid_scale` is applied, so the effective bias is `sigmoid_scale × offset`.  
 sd-scripts のソースで確認済み: offset はサンプル単位で適用され、sigmoid_scale を掛ける前に加わります（実効の偏り = sigmoid_scale × offset）。
 
 ## Tips
-By creating multiple datasets with the same content but different directory names, you can flexibly define the range of　timestep　sampling used. Enjoy—and happy training!
+By creating multiple datasets with the same content but different directory names, you can flexibly define the range of　timestep　sampling used. Enjoy—and happy training!  
 内容は同一のディレクトリ名が異なるデータセットを複数作成することで、使用するタイムステップ・サンプリングの範囲を柔軟に定義できます。それでは、ぜひ活用して、楽しいトレーニングを！
 
 ## License
